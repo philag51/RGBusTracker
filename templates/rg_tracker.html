@@ -1,0 +1,1884 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+  <meta charset="UTF-8">
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <title>Reading Bus Tracker</title>
+
+  <!-- Start downloading live bus data before loading map libraries -->
+  <script>
+    const trackerDataUrl = {{ url_for("tracker_data") | tojson }};
+
+    let initialBusRequest = fetch(trackerDataUrl, {
+      cache: "no-store"
+    }).catch(() => null);
+  </script>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  >
+
+  <!-- MapLibre CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+  >
+
+  <!-- Custom CSS -->
+  <link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/rg_tracker.css') }}"
+  >
+
+  <!-- Leaflet JavaScript -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- MapLibre JavaScript -->
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- MapLibre Leaflet integration -->
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
+
+</head>
+
+<body>
+
+<header class="site-header">
+
+  <h1>Reading Bus Tracker</h1>
+
+  <button id="MarkerToggle" type="button" onclick="handleClick()">
+    Show Vehicle Liveries
+  </button>
+
+</header>
+
+
+<div class="tracker-container">
+
+  <!-- Map -->
+  <div id="map"></div>
+
+
+  <!-- Sliding bus information panel -->
+  <aside
+    id="bus-panel"
+    class="bus-panel"
+    aria-label="Bus details"
+    aria-hidden="true"
+    inert
+  >
+
+    <!-- Panel header -->
+    <div id="panel-header" class="bus-panel-header">
+
+      <button
+        id="panel-close"
+        class="panel-close"
+        type="button"
+        aria-label="Close bus details"
+      >
+        &times;
+      </button>
+
+
+      <!-- Route branding -->
+      <div class="panel-brand">
+
+        <img
+          id="panel-brand-logo"
+          alt="Route branding"
+          hidden
+        >
+
+        <span
+          id="panel-brand-fallback"
+          class="brand-fallback"
+        ></span>
+
+      </div>
+
+
+      <!-- Destination -->
+      <h2
+        id="panel-destination"
+        class="panel-destination"
+      ></h2>
+
+    </div>
+
+
+    <!-- Scrollable panel content -->
+    <div class="bus-panel-content">
+
+      <!-- Vehicle information card -->
+      <div class="vehicle-card">
+
+        <div
+          id="panel-fleet-number"
+          class="fleet-number"
+        >
+          Bus
+        </div>
+
+
+        <!-- Vehicle illustration -->
+        <div
+          id="vehicle-icon"
+          class="vehicle-icon"
+          aria-hidden="true"
+          hidden
+        >
+
+          <div id="bus-body" class="bus-body">
+
+            <div class="upper-windows"></div>
+            <div class="lower-windows"></div>
+            <div class="bus-door"></div>
+
+          </div>
+
+          <div class="wheel front-wheel"></div>
+          <div class="wheel rear-wheel"></div>
+
+        </div>
+
+
+        <!-- Registration plate -->
+        <div
+          id="panel-registration"
+          class="vehicle-registration"
+          hidden
+        ></div>
+
+
+        <!-- Vehicle name -->
+        <div
+          id="vehicle-name"
+          class="vehicle-name"
+          hidden
+        ></div>
+
+      </div>
+
+
+      <!-- Vehicle details -->
+      <h3 class="details-heading">
+        Bus details
+      </h3>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Operator
+        </span>
+
+        <span
+          id="panel-operator"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Route
+        </span>
+
+        <span
+          id="panel-route"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Destination
+        </span>
+
+        <span
+          id="panel-destination-detail"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Vehicle reference
+        </span>
+
+        <span
+          id="panel-vehicle"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Last recorded
+        </span>
+
+        <span
+          id="panel-seen"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Vehicle model
+        </span>
+
+        <span
+          id="panel-model"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Vehicle type
+        </span>
+
+        <span
+          id="panel-type"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Livery
+        </span>
+
+        <span
+          id="panel-livery"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Fuel type
+        </span>
+
+        <span
+          id="panel-fuel"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <div class="detail-row">
+
+        <span class="detail-label">
+          Onboard features
+        </span>
+
+        <span
+          id="panel-features"
+          class="detail-value"
+        ></span>
+
+      </div>
+
+
+      <!-- Live vehicle status -->
+      <div id="live-status" class="live-status">
+
+        <span class="live-dot"></span>
+
+        <span id="live-status-text">
+          Receiving live vehicle data
+        </span>
+
+      </div>
+
+    </div>
+
+  </aside>
+
+</div>
+
+
+<script>
+
+  // Initialise Leaflet map
+  const map = L.map("map", {
+
+    minZoom: 3,
+    maxZoom: 19,
+    zoomControl: true
+
+  }).setView(
+
+    [51.456, -0.969],
+    13
+
+  );
+
+
+  // OpenStreetMap fallback layer
+  function addFallbackMap() {
+
+    return L.tileLayer(
+
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+
+      {
+        maxZoom: 19,
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">' +
+          'OpenStreetMap</a> contributors'
+      }
+
+    ).addTo(map);
+
+  }
+
+
+  // OpenFreeMap vector basemap
+  let basemap;
+
+  try {
+
+    if (typeof L.maplibreGL !== "function") {
+
+      throw new Error(
+        "MapLibre Leaflet plugin is unavailable"
+      );
+
+    }
+
+    basemap = L.maplibreGL({
+
+      style: "https://tiles.openfreemap.org/styles/liberty",
+
+      attribution:
+        '&copy; <a href="https://openfreemap.org/">OpenFreeMap</a> ' +
+        '&copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' +
+        '&copy; <a href="https://www.openstreetmap.org/copyright">' +
+        'OpenStreetMap</a> contributors'
+
+    });
+
+    basemap.addTo(map);
+
+  } catch (error) {
+
+    console.error(
+      "OpenFreeMap failed to initialise:",
+      error
+    );
+
+    if (basemap && map.hasLayer(basemap)) {
+
+      map.removeLayer(basemap);
+
+    }
+
+    basemap = addFallbackMap();
+
+  }
+
+
+  // Ensure the map has the correct dimensions
+  let mapResizeFrame = null;
+
+  function resizeMap() {
+
+    if (mapResizeFrame !== null) {
+
+      cancelAnimationFrame(mapResizeFrame);
+
+    }
+
+    mapResizeFrame = requestAnimationFrame(() => {
+
+      map.invalidateSize({
+        pan: false,
+        debounceMoveend: true
+      });
+
+      mapResizeFrame = null;
+
+    });
+
+  }
+
+
+  window.addEventListener("load", resizeMap);
+
+  window.addEventListener("resize", resizeMap);
+
+
+  // Detect mobile browser and container size changes
+  if ("ResizeObserver" in window) {
+
+    const mapResizeObserver = new ResizeObserver(
+      resizeMap
+    );
+
+    mapResizeObserver.observe(
+      document.getElementById("map")
+    );
+
+  }
+
+
+  // Store vehicle markers and details
+  const markers = new Map();
+
+  const busData = new Map();
+
+  let selectedBusKey = null;
+
+  let updating = false;
+
+  // Route colours are enabled by default on each page load.
+  let toggle = false;
+
+  const button = document.getElementById("MarkerToggle");
+
+
+  // Flask static file URL
+  const staticPrefix =
+    {{ url_for("static", filename="") | tojson }};
+
+
+  // Operator branding fallbacks
+  const fallbackBrands = {
+
+    RBUS: {{ url_for("static", filename="images/rb-logo-transparent.png") | tojson }},
+
+    THTR: {{ url_for("static", filename="images/tt-logo.png") | tojson }},
+
+    CTNY: {{ url_for("static", filename="images/tvb-logo.png") | tojson }},
+
+    CSLB: {{ url_for("static", filename="images/cslb-logo.png") | tojson }},
+
+    NADS: {{ url_for("static", filename="images/nds-logo.png") | tojson }},
+
+    RRAR: {{ url_for("static", filename="images/railair-logo.png") | tojson }},
+
+    FTVA: {{ url_for("static", filename="images/railair-logo.png") | tojson }}
+
+  };
+
+
+  // Operator names
+  const operatorNames = {
+
+    RBUS: "Reading Buses",
+
+    THTR: "Thames Travel",
+
+    CTNY: "Thames Valley Buses",
+
+    CSLB: "Carousel Buses",
+
+    NADS: "Newbury & District",
+
+    RRAR: "RailAir (First)",
+
+    FTVA: "RailAir (First)"
+
+  };
+
+
+  // Panel elements
+  const panel = document.getElementById(
+    "bus-panel"
+  );
+
+  const panelHeader = document.getElementById(
+    "panel-header"
+  );
+
+  const panelLogo = document.getElementById(
+    "panel-brand-logo"
+  );
+
+  const panelBrandFallback = document.getElementById(
+    "panel-brand-fallback"
+  );
+
+  const panelClose = document.getElementById(
+    "panel-close"
+  );
+
+
+  // Get operator code
+  function getOperatorCode(bus) {
+
+    return String(
+
+      bus.operator_code ||
+      bus.operator ||
+      ""
+
+    ).trim().toUpperCase();
+
+  }
+
+
+  // Get operator name
+  function getOperatorName(bus) {
+
+    const code = getOperatorCode(bus);
+
+    return bus.operator_name ||
+
+      operatorNames[code] ||
+
+      bus.operator ||
+
+      "Unknown operator";
+
+  }
+
+
+  // Get fallback branding
+  function getFallbackBrand(operator) {
+
+    return fallbackBrands[operator] || "";
+
+  }
+
+
+  // Validate route colour
+  function getBusColor(bus) {
+
+    const color = String(
+      bus.color || ""
+    ).trim();
+
+    return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color)
+      ? color
+      : "#857e7e";
+
+  }
+
+
+  // Choose suitable contrasting text colour
+  function getTextColor(color) {
+
+    let hex = color.replace("#", "");
+
+    if (hex.length === 3) {
+
+      hex = hex.split("").map(
+        character => character + character
+      ).join("");
+
+    }
+
+    const red = parseInt(
+      hex.substring(0, 2), 16
+    );
+
+    const green = parseInt(
+      hex.substring(2, 4), 16
+    );
+
+    const blue = parseInt(
+      hex.substring(4, 6), 16
+    );
+
+    const channels = [red, green, blue].map(value => {
+
+      const channel = value / 255;
+
+      return channel <= 0.04045
+        ? channel / 12.92
+        : Math.pow(
+            (channel + 0.055) / 1.055,
+            2.4
+          );
+
+    });
+
+    const luminance =
+
+      channels[0] * 0.2126 +
+      channels[1] * 0.7152 +
+      channels[2] * 0.0722;
+
+    return luminance > 0.55
+      ? "#111111"
+      : "#ffffff";
+
+  }
+
+  // Retrieve actual vehicle livery from BusTimes
+
+  function getLiveryBackground(bus) {
+
+    const liveries = [
+
+      bus.livery_left,
+
+      bus.livery_css,
+
+      bus.livery_right
+
+    ];
+
+
+    for (const value of liveries) {
+
+      const livery = String(
+        value || ""
+      ).trim();
+
+
+      // Reject unsupported or unsafe CSS
+
+      if (
+
+        !livery ||
+
+        /url\s*\(|[;{}\\]|(?:var|image-set|image|paint)\s*\(/i.test(livery)
+
+      ) {
+
+        continue;
+
+      }
+
+
+      // Use solid colour liveries
+
+      if (
+        CSS.supports("background-color", livery)
+      ) {
+
+        return livery;
+
+      }
+
+
+      // Use gradient liveries
+
+      if (
+
+        /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/i.test(livery)
+
+        &&
+
+        CSS.supports("background-image", livery)
+
+      ) {
+
+        return livery;
+
+      }
+
+    }
+
+
+    // Use route colour if no livery is available
+
+    return getBusColor(bus);
+
+  }
+
+
+  // Calculate marker size
+
+  function getMarkerSize(zoom, selected) {
+
+    return Math.max(
+      8,
+      2 * (zoom - 6)
+    ) + (selected ? 4 : 0);
+
+  }
+
+
+  // Create rectangular CSS-based livery marker
+  function createLiveryIcon(size) {
+
+    const width = size * 1.8;
+    const height = size;
+
+    return L.divIcon({
+      className: "bus-livery-marker",
+      html: "",
+      iconSize: [width, height],
+      iconAnchor: [width / 2, height / 2],
+      tooltipAnchor: [0, -height / 2]
+    });
+
+  }
+
+
+  // Apply actual vehicle livery to map marker
+
+  function styleLiveryMarker(marker, bus, selected) {
+
+    const size = getMarkerSize(
+      map.getZoom(),
+      selected
+    );
+
+
+    if (
+      marker.options.icon.options.iconSize[1] !== size
+    ) {
+
+      marker.setIcon(
+        createLiveryIcon(size)
+      );
+
+    }
+
+
+    const element = marker.getElement();
+
+
+    if (element) {
+
+      const background = getLiveryBackground(bus);
+
+      if (element.dataset.livery !== background) {
+
+        element.style.background = background;
+
+        element.dataset.livery = background;
+
+      }
+
+
+      element.classList.toggle(
+        "selected",
+        selected
+      );
+
+    }
+
+
+    marker.setZIndexOffset(
+      selected ? 1000 : 0
+    );
+
+  }
+
+
+  // Create a marker in the current display mode
+  function createBusMarker(position, bus, key) {
+
+    const color = getBusColor(bus);
+    const selected = key === selectedBusKey;
+
+    let marker;
+
+    if (toggle) {
+
+      marker = L.marker(position, {
+        icon: createLiveryIcon(getMarkerSize(map.getZoom(), selected)),
+        bubblingMouseEvents: false
+      });
+
+    } else {
+
+      marker = L.circleMarker(position, {
+        radius: getMarkerRadius(map.getZoom()) + (selected ? 2 : 0),
+        color: selected ? "#222222" : color,
+        fillColor: color,
+        fillOpacity: 1,
+        weight: selected ? 3 : 1,
+        className: "leaflet-circle-marker",
+        bubblingMouseEvents: false
+      });
+
+    }
+
+    marker.bindTooltip(makeTooltip(bus), {
+      direction: "top",
+      offset: toggle ? [0, 0] : [0, -6]
+    });
+
+    marker.on("click", function() {
+      openBusPanel(key);
+    });
+
+    marker.addTo(map);
+
+    if (toggle) {
+      styleLiveryMarker(marker, bus, selected);
+    }
+
+    return marker;
+
+  }
+
+
+  // Adjust route marker radius depending on zoom level
+  function getMarkerRadius(zoom) {
+
+    return Math.max(4, zoom - 6);
+
+  }
+
+
+  // Resize both marker types when zoom changes
+  function updateMarkerSizes() {
+
+    updateMarkerSelection();
+
+  }
+
+  map.on("zoomend", updateMarkerSizes);
+
+
+  // Generate branding image URL
+  function getBrandUrl(brand, operator) {
+
+    const fallbackBrand = getFallbackBrand(operator);
+
+    const path = String(
+      brand || ""
+    ).trim();
+
+    if (!path) {
+
+      return fallbackBrand;
+
+    }
+
+    if (
+
+      !/^[a-zA-Z0-9_./& -]+$/.test(path) ||
+      path.includes("..") ||
+      path.startsWith("/") ||
+      path.startsWith(".")
+
+    ) {
+
+      return fallbackBrand;
+
+    }
+
+    return staticPrefix +
+
+      path.split("/").map(
+        encodeURIComponent
+      ).join("/");
+
+  }
+
+
+  // Format destination
+  function getDestination(bus) {
+
+    const destination = String(
+
+      bus.destination ||
+      bus.dest ||
+      ""
+
+    ).trim();
+
+    if (
+
+      !destination ||
+      destination === "?" ||
+      destination.toLowerCase() === "unknown"
+
+    ) {
+
+      return "Unknown destination";
+
+    }
+
+    return destination;
+
+  }
+
+
+  // Format vehicle registration
+  function getVehicleRegistration(bus) {
+
+    const registration = String(
+
+      bus.vehicle_reg ||
+      bus.registration ||
+      ""
+
+    ).trim().toUpperCase();
+
+
+    // Modern UK registrations
+    if (
+
+      /^[A-Z]{2}[0-9]{2}\s?[A-Z]{3}$/.test(registration)
+
+    ) {
+
+      const compact = registration.replace(
+        /\s/g, ""
+      );
+
+      return compact.slice(0, 4) +
+
+        " " +
+
+        compact.slice(4);
+
+    }
+
+
+    // Older and personalised registrations
+    if (
+
+      /^[A-Z]{1,3}\s?[0-9]{1,4}$/.test(registration) ||
+      /^[0-9]{1,4}\s?[A-Z]{1,3}$/.test(registration) ||
+      /^[A-Z][0-9]{1,3}\s?[A-Z]{3}$/.test(registration) ||
+      /^[A-Z]{3}\s?[0-9]{1,3}[A-Z]$/.test(registration)
+
+    ) {
+
+      return registration;
+
+    }
+
+    return "";
+
+  }
+
+
+  // Set panel route branding
+  function setPanelLogo(bus) {
+
+    const operator = getOperatorCode(bus);
+
+    const suppliedUrl = String(
+      bus.brand_url || ""
+    ).trim();
+
+    const brandUrl = suppliedUrl.startsWith(staticPrefix)
+      ? suppliedUrl
+      : getBrandUrl(bus.brand, operator);
+
+    const fallbackBrand = getFallbackBrand(operator);
+
+    const logoKey = brandUrl + "|" + fallbackBrand;
+
+    if (
+
+      panelLogo.dataset.logoKey === logoKey &&
+      panelLogo.dataset.logoLoaded === "true"
+
+    ) {
+
+      return;
+
+    }
+
+    panelLogo.dataset.logoKey = logoKey;
+
+    panelLogo.dataset.logoLoaded = "false";
+
+    panelLogo.onerror = null;
+
+    panelLogo.onload = null;
+
+    panelLogo.hidden = true;
+
+    panelBrandFallback.textContent = getOperatorName(bus);
+
+    panelBrandFallback.hidden = false;
+
+    if (!brandUrl) {
+
+      panelLogo.removeAttribute("src");
+
+      return;
+
+    }
+
+    panelLogo.onload = function() {
+
+      panelLogo.hidden = false;
+
+      panelBrandFallback.hidden = true;
+
+      panelLogo.dataset.logoLoaded =
+        panelLogo.getAttribute("src") === brandUrl
+          ? "true"
+          : "false";
+
+    };
+
+    panelLogo.onerror = function() {
+
+      console.warn(
+
+        "Unable to load branding logo:",
+
+        panelLogo.getAttribute("src"),
+
+        "Operator:", operator,
+
+        "Route:", bus.route
+
+      );
+
+      panelLogo.dataset.logoLoaded = "false";
+
+      if (
+
+        fallbackBrand &&
+        panelLogo.getAttribute("src") !== fallbackBrand
+
+      ) {
+
+        panelLogo.src = fallbackBrand;
+
+      } else {
+
+        panelLogo.hidden = true;
+
+        panelBrandFallback.hidden = false;
+
+      }
+
+    };
+
+    panelLogo.alt =
+      getOperatorName(bus) + " route branding";
+
+    panelLogo.src = brandUrl;
+
+  }
+
+
+  // Update live vehicle status
+  function setLiveStatus(available, message) {
+
+    const status = document.getElementById(
+      "live-status"
+    );
+
+    status.classList.toggle(
+
+      "unavailable",
+
+      !available
+
+    );
+
+    document.getElementById(
+      "live-status-text"
+    ).textContent = message;
+
+  }
+
+
+  // Generate windows for the bus illustration
+  document.querySelectorAll(
+
+    ".upper-windows, .lower-windows"
+
+  ).forEach(row => {
+
+    for (let i = 0; i < 5; i++) {
+
+      const windowElement =
+        document.createElement("span");
+
+      windowElement.className = "bus-window";
+
+      row.appendChild(windowElement);
+
+    }
+
+  });
+
+
+  // Render selected bus details
+  function renderBusPanel(bus) {
+
+    const route = String(
+      bus.route || "Unknown"
+    );
+
+    const destination = getDestination(bus);
+
+    const operatorName = getOperatorName(bus);
+
+    const vehicle = String(
+
+      bus.vehicle ||
+      bus.vehicle_id ||
+      "Unknown"
+
+    );
+
+    const fleetNumber = String(
+
+      bus.fleet_number ||
+      bus.vehicle_id ||
+      bus.vehicle ||
+      "Unknown"
+
+    );
+
+    const registration =
+      getVehicleRegistration(bus);
+
+    const seen =
+
+      bus.seen ||
+      bus.time ||
+      "Unknown";
+
+    const color = getBusColor(bus);
+
+
+    // Vehicle name
+    const vehicleName = document.getElementById(
+      "vehicle-name"
+    );
+
+    const name = String(
+      bus.vehicle_name || ""
+    ).trim();
+
+    vehicleName.textContent = name;
+
+    vehicleName.hidden = !name;
+
+
+    // Panel header colour
+    panelHeader.style.backgroundColor = color;
+
+    panelHeader.style.color = getTextColor(color);
+
+
+    // Vehicle illustration
+    const body = document.getElementById(
+      "bus-body"
+    );
+
+    const vehicleIcon = document.getElementById(
+      "vehicle-icon"
+    );
+
+    vehicleIcon.hidden = !(
+
+      typeof bus.double_decker === "boolean" ||
+
+      bus.coach === true
+
+    );
+
+
+    // Double decker
+    body.classList.toggle(
+
+      "double",
+
+      bus.double_decker === true
+
+    );
+
+
+    // Coach
+    body.classList.toggle(
+
+      "coach",
+
+      bus.coach === true
+
+    );
+
+
+    // Reset previous vehicle livery
+    body.style.background = "#857e7e";
+
+
+    // Apply actual vehicle livery
+    const livery = String(
+
+      bus.livery_left ||
+      bus.livery_css ||
+      ""
+
+    ).trim();
+
+    if (
+
+      livery &&
+      !/url\s*\(|[;{}\\]/i.test(livery) &&
+      CSS.supports("background", livery)
+
+    ) {
+
+      body.style.background = livery;
+
+    }
+
+
+    // Vehicle model
+    document.getElementById(
+      "panel-model"
+    ).textContent =
+
+      bus.vehicle_model || "Unknown";
+
+
+    // Vehicle type
+    document.getElementById(
+      "panel-type"
+    ).textContent =
+
+      bus.coach === true
+        ? "Coach"
+        : bus.double_decker === true
+          ? "Double decker"
+          : bus.double_decker === false
+            ? "Single decker"
+            : "Unknown";
+
+
+    // Vehicle livery name
+    document.getElementById(
+      "panel-livery"
+    ).textContent =
+
+      bus.livery_name || "Unknown";
+
+
+    // Fuel type
+    const fuelNames = {
+
+      gas: "Compressed natural gas (CNG)",
+
+      diesel: "Diesel",
+
+      electric: "Electric",
+
+      hybrid: "Hybrid",
+
+      hydrogen: "Hydrogen"
+
+    };
+
+    document.getElementById(
+      "panel-fuel"
+    ).textContent =
+
+      fuelNames[bus.fuel] ||
+      bus.fuel ||
+      "Unknown";
+
+
+    // Onboard features
+    document.getElementById(
+      "panel-features"
+    ).textContent =
+
+      Array.isArray(bus.special_features) &&
+      bus.special_features.length
+
+        ? bus.special_features.join(", ")
+        : "Not listed";
+
+
+    // Set branding logo
+    setPanelLogo(bus);
+
+
+    // Destination heading
+    document.getElementById(
+      "panel-destination"
+    ).textContent =
+
+      route + " to " + destination;
+
+
+    // Fleet number
+    document.getElementById(
+      "panel-fleet-number"
+    ).textContent =
+
+      (bus.coach === true ? "Coach " : "Bus ") +
+
+      fleetNumber;
+
+
+    // Registration plate
+    const registrationElement =
+      document.getElementById(
+        "panel-registration"
+      );
+
+    registrationElement.textContent = registration;
+
+    registrationElement.hidden = !registration;
+
+
+    // Operator
+    document.getElementById(
+      "panel-operator"
+    ).textContent = operatorName;
+
+
+    // Route
+    document.getElementById(
+      "panel-route"
+    ).textContent = route;
+
+
+    // Destination
+    document.getElementById(
+      "panel-destination-detail"
+    ).textContent = destination;
+
+
+    // Vehicle reference
+    document.getElementById(
+      "panel-vehicle"
+    ).textContent = vehicle;
+
+
+    // Last recorded
+    document.getElementById(
+      "panel-seen"
+    ).textContent = seen;
+
+
+    // Live status
+    setLiveStatus(
+
+      true,
+
+      "Receiving live vehicle data"
+
+    );
+
+  }
+
+
+  // Update the appearance of both marker types
+  function updateMarkerSelection() {
+
+    const radius = getMarkerRadius(map.getZoom());
+
+    for (const [key, marker] of markers.entries()) {
+
+      const bus = busData.get(key);
+
+      if (!bus) continue;
+
+      const selected = key === selectedBusKey;
+
+      if (toggle) {
+
+        styleLiveryMarker(marker, bus, selected);
+
+      } else {
+
+        const color = getBusColor(bus);
+
+        marker.setStyle({
+          color: selected ? "#222222" : color,
+          fillColor: color,
+          fillOpacity: 1,
+          weight: selected ? 3 : 1
+        });
+
+        marker.setRadius(selected ? radius + 2 : radius);
+
+        if (selected) {
+          marker.bringToFront();
+        }
+
+      }
+
+    }
+
+  }
+
+
+  // Open vehicle details panel
+  function openBusPanel(key) {
+
+    const bus = busData.get(key);
+
+    if (!bus) {
+
+      return;
+
+    }
+
+    const wasOpen =
+      panel.classList.contains("open");
+
+    selectedBusKey = key;
+
+    renderBusPanel(bus);
+
+    panel.inert = false;
+
+    panel.classList.add("open");
+
+    panel.setAttribute(
+
+      "aria-hidden",
+
+      "false"
+
+    );
+
+    updateMarkerSelection();
+
+    const marker = markers.get(key);
+
+
+    // Move selected vehicle into visible map area
+    // Avoid unnecessary panning on narrow mobile screens
+    if (marker) {
+
+      const position = marker.getLatLng();
+
+      const point = map.latLngToContainerPoint(
+        position
+      );
+
+      const panelWidth = panel.offsetWidth;
+
+      const mapWidth = map.getSize().x;
+
+      const mapHeight = map.getSize().y;
+
+      const visibleMapWidth = mapWidth - panelWidth;
+
+      const reducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+
+
+      // Only pan if enough of the map remains visible
+      if (
+
+        visibleMapWidth >= 100 &&
+
+        (
+
+          point.x < panelWidth + 40 ||
+          point.x > mapWidth - 40 ||
+          point.y < 40 ||
+          point.y > mapHeight - 40
+
+        )
+
+      ) {
+
+        const targetPoint = L.point(
+
+          panelWidth + visibleMapWidth / 2,
+
+          mapHeight / 2
+
+        );
+
+        const offset = point.subtract(
+          targetPoint
+        );
+
+        map.panBy(offset, {
+
+          animate: !reducedMotion,
+
+          duration: 0.3
+
+        });
+
+      }
+
+    }
+
+
+    if (!wasOpen) {
+
+      panelClose.focus({
+
+        preventScroll: true
+
+      });
+
+    }
+
+  }
+
+
+  // Close vehicle details panel
+  function closeBusPanel() {
+
+    selectedBusKey = null;
+
+    if (panel.contains(document.activeElement)) {
+
+      document.activeElement.blur();
+
+    }
+
+    panel.classList.remove("open");
+
+    panel.setAttribute(
+
+      "aria-hidden",
+
+      "true"
+
+    );
+
+    panel.inert = true;
+
+    updateMarkerSelection();
+
+  }
+
+
+  // Close button event
+  panelClose.addEventListener(
+
+    "click",
+
+    closeBusPanel
+
+  );
+
+
+  // Close panel using Escape key
+  document.addEventListener(
+
+    "keydown",
+
+    function(event) {
+
+      if (
+
+        event.key === "Escape" &&
+        panel.classList.contains("open")
+
+      ) {
+
+        closeBusPanel();
+
+      }
+
+    }
+
+  );
+
+
+  // Create marker tooltip
+  function makeTooltip(bus) {
+
+    const tooltip =
+      document.createElement("span");
+
+    tooltip.textContent =
+
+      String(bus.route || "Unknown") +
+
+      " to " +
+
+      getDestination(bus);
+
+    return tooltip;
+
+  }
+
+  // Toggle between route colours and actual vehicle liveries
+  function handleClick() {
+
+    toggle = !toggle;
+
+    button.textContent = toggle
+      ? "Show Route Colours"
+      : "Show Vehicle Liveries";
+
+    // Replace each marker with the other type at its current location.
+    for (const [key, marker] of markers.entries()) {
+
+      const bus = busData.get(key);
+
+      if (!bus) continue;
+
+      const position = marker.getLatLng();
+
+      map.removeLayer(marker);
+
+      const newMarker = createBusMarker(position, bus, key);
+
+      markers.set(key, newMarker);
+
+    }
+
+    updateMarkerSelection();
+
+  }
+
+
+  // Fetch updated live bus positions
+  async function updateBuses() {
+
+    if (updating) {
+
+      return;
+
+    }
+
+    updating = true;
+
+    try {
+
+      // Reuse the request started in the head on the first update.
+      // Later updates make a fresh request as normal.
+      const pendingRequest = initialBusRequest;
+
+      initialBusRequest = null;
+
+      const response = (pendingRequest
+        ? await pendingRequest
+        : null) || await fetch(trackerDataUrl, {
+          cache: "no-store"
+        });
+
+
+      if (!response.ok) {
+
+        throw new Error(
+
+          "HTTP " + response.status
+
+        );
+
+      }
+
+
+      const buses = await response.json();
+
+
+      if (!Array.isArray(buses)) {
+
+        throw new Error("Invalid bus data");
+
+      }
+
+
+      const activeVehicles = new Set();
+
+      // Process vehicles
+      buses.forEach(bus => {
+
+        const operator = getOperatorCode(bus);
+
+        const vehicle = String(
+
+          bus.vehicle ||
+          bus.vehicle_id ||
+          bus.vehicle_reg ||
+          ""
+
+        ).trim();
+
+
+        // Check vehicle and coordinate availability
+        if (
+
+          !vehicle ||
+          bus.lat === null ||
+          bus.lon === null ||
+          bus.lat === undefined ||
+          bus.lon === undefined ||
+          bus.lat === "" ||
+          bus.lon === ""
+
+        ) {
+
+          return;
+
+        }
+
+
+        const lat = Number(bus.lat);
+
+        const lon = Number(bus.lon);
+
+
+        // Validate coordinates
+        if (
+
+          !Number.isFinite(lat) ||
+          !Number.isFinite(lon) ||
+          lat < -90 ||
+          lat > 90 ||
+          lon < -180 ||
+          lon > 180
+
+        ) {
+
+          return;
+
+        }
+
+
+        // Unique vehicle key
+        const key = operator + ":" + vehicle;
+
+        activeVehicles.add(key);
+
+        busData.set(key, bus);
+
+        const selected = key === selectedBusKey;
+
+
+        // Update existing markers regardless of their display mode
+        if (markers.has(key)) {
+
+          const marker = markers.get(key);
+
+          marker.setLatLng([lat, lon]);
+
+          marker.setTooltipContent(makeTooltip(bus));
+
+        } else {
+
+          // New vehicles use the current marker mode.
+          const marker = createBusMarker([lat, lon], bus, key);
+
+          markers.set(key, marker);
+
+        }
+
+
+        // Update panel if this is selected vehicle
+        if (selected) {
+
+          renderBusPanel(bus);
+
+        }
+
+      });
+
+
+      // Remove vehicles no longer reporting
+      for (const [key, marker] of markers.entries()) {
+
+        if (!activeVehicles.has(key)) {
+
+          map.removeLayer(marker);
+
+          markers.delete(key);
+
+          busData.delete(key);
+
+        }
+
+      }
+
+
+      // Handle selected vehicles no longer reporting
+      if (
+
+        selectedBusKey &&
+        !activeVehicles.has(selectedBusKey)
+
+      ) {
+
+        setLiveStatus(
+
+          false,
+
+          "This vehicle is no longer reporting a position"
+
+        );
+
+      }
+
+
+      updateMarkerSelection();
+
+
+    } catch (error) {
+
+      console.error(
+
+        "Failed to update buses:",
+
+        error
+
+      );
+
+
+      if (selectedBusKey) {
+
+        setLiveStatus(
+
+          false,
+
+          "Unable to refresh live vehicle data"
+
+        );
+
+      }
+
+    } finally {
+
+      updating = false;
+
+    }
+
+  }
+
+
+  // Initial vehicle load
+  updateBuses();
+
+
+  // Refresh vehicle positions every 10 seconds
+  setInterval(updateBuses, 10000);
+
+</script>
+
+</body>
+
+</html>
